@@ -34,4 +34,4 @@ Disallow: /
 User-agent: ClaudeBot
 Disallow: /
 
-Sitemap: https://plushtrap.com/sitemap.xml
+# Archive only. The current storefront owns its own sitemap.
