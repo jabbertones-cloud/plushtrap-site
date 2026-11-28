@@ -18,9 +18,9 @@ for crawler in ('Googlebot', 'Bingbot', 'OAI-SearchBot', 'ChatGPT-User', 'Perple
     if f'User-agent: {crawler}' not in robots: errors.append(f'robots missing retrieval crawler {crawler}')
 for crawler in ('GPTBot', 'Google-Extended', 'CCBot', 'ClaudeBot'):
     if not re.search(rf'User-agent: {re.escape(crawler)}\nDisallow: /', robots): errors.append(f'robots missing explicit training boundary for {crawler}')
-catalog_path, sitemap_path = ROOT / 'public-current-catalog.json', ROOT / 'sitemap.xml'
+catalog_path, sitemap_path = ROOT / 'public-current-catalog.json', ROOT / 'docs/ARCHIVE-SITEMAP-2026-09.xml'
 if not catalog_path.exists(): errors.append('verified live catalog seed missing')
-if not sitemap_path.exists(): errors.append('sitemap.xml missing')
+if not sitemap_path.exists(): errors.append('verified historical sitemap inventory missing')
 if catalog_path.exists() and sitemap_path.exists():
     catalog = json.loads(catalog_path.read_text()); sitemap = sitemap_path.read_text(); locs = re.findall(r'<loc>([^<]+)</loc>', sitemap)
     if len(locs) != len(set(locs)): errors.append('sitemap contains duplicate URLs')
@@ -33,7 +33,29 @@ if catalog_path.exists() and sitemap_path.exists():
         if product.get('verification') == 'live_related_product_link' and 'availability' in product:
             errors.append(f"related-link-only product must not assert availability: {product.get('sku')}")
     if catalog.get('authority') != 'verified-live-storefront-seed': errors.append('catalog seed authority marker invalid')
-if 'Sitemap: https://plushtrap.com/sitemap.xml' not in robots: errors.append('robots must advertise the verified current sitemap')
+if re.search(r'^Sitemap:', robots, re.M | re.I): errors.append('archive must not advertise a separate sitemap')
+if (ROOT / 'sitemap.xml').exists(): errors.append('archive must not publish a static sitemap')
+expected_redirects = {
+    '/sitemap.xml https://plushtrap.com/sitemap.xml 301',
+    '/balaclavas https://plushtrap.com/shop/c/balaclavas 301',
+    '/balaclavas.html https://plushtrap.com/shop/c/balaclavas 301',
+}
+redirects = {line.strip() for line in (ROOT / '_redirects').read_text().splitlines() if line.strip() and not line.lstrip().startswith('#')}
+if redirects != expected_redirects: errors.append('archive redirect allowlist mismatch')
+headers = (ROOT / '_headers').read_text()
+for host in ('https://plushtrap-site.pages.dev/*', 'https://:version.plushtrap-site.pages.dev/*'):
+    if host + '\n  X-Robots-Tag: noindex, follow' not in headers: errors.append('missing host-scoped archive noindex: ' + host)
+if not (ROOT / '404.html').exists(): errors.append('missing custom 404; SPA fallback could serve unrelated pages')
+for page, canonical in (
+    ('index.html', 'https://plushtrap-site.pages.dev/'),
+    ('balaclava-guide.html', 'https://plushtrap-site.pages.dev/balaclava-guide'),
+    ('bunny-ear-balaclavas.html', 'https://plushtrap-site.pages.dev/bunny-ear-balaclavas'),
+    ('balaclavas.html', 'https://plushtrap.com/shop/c/balaclavas'),
+):
+    text = (ROOT / page).read_text()
+    if re.findall(r'rel="canonical" href="([^"]+)"', text) != [canonical]: errors.append(page + ': canonical mismatch')
+    if 'content="noindex,follow"' not in text: errors.append(page + ': missing archive noindex')
+if re.search(r'href=["\']https://plushtrap\.com/products/', (ROOT / 'index.html').read_text()): errors.append('archive still links to obsolete product aliases')
 for forbidden in ('data/products.json', 'myshopify.com'):
     if forbidden in robots: errors.append(f'robots leaks historical commerce authority: {forbidden}')
 
